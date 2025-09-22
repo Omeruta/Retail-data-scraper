@@ -1,0 +1,13 @@
+boto3
+gunicorn
+pandas
+playwright>=1.35.0
+plotly
+psycopg2-binary
+python-dotenv
+python-graphviz
+python-slugify
+rapidfuzz
+requests
+sqlalchemy
+streamlit

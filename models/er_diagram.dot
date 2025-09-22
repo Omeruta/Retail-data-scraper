@@ -1,0 +1,11 @@
+digraph ER {
+  rankdir=LR;
+  node [shape=record,fontname=Helvetica];
+  dim_retailer [label="{dim_retailer|retailer_id PK\lretailer_code\lretailer_name\lbase_url\l}"];
+  dim_product [label="{dim_product|product_id PK\lproduct_sku\lnormalized_name\lbrand\lcategory\lcanonical_url\l}"];
+  dim_date [label="{dim_date|date_id PK\lyear\lmonth\lday\lweekday\l}"];
+  fact_prices [label="{fact_prices|price_id PK\lproduct_id FK\lretailer_id FK\ldate_id FK\lprice_cents\lcurrency\lurl\l}"];
+  dim_product -> fact_prices;
+  dim_retailer -> fact_prices;
+  dim_date -> fact_prices;
+}
