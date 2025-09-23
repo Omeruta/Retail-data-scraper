@@ -1,7 +1,7 @@
 # etl/load.py
 """
 Usage:
-  .\.venv\Scripts\Activate.ps1
+  .venv\Scripts\Activate.ps1
   python etl\load.py data\etl_ready.csv
 """
 

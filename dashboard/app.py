@@ -1,4 +1,3 @@
-# dashboard/app.py
 import os
 from dotenv import load_dotenv
 import pandas as pd
@@ -16,6 +15,7 @@ st.title("Retail Price Comparator — Jumia vs Konga")
 
 search = st.text_input("Search product (normalized name)")
 if st.button("Query") or search:
+    # Open connection just for main query
     with engine.connect() as conn:
         q = text("""
         SELECT p.product_id, p.normalized_name,
@@ -33,6 +33,7 @@ if st.button("Query") or search:
         LIMIT 200
         """)
         df = pd.read_sql(q, conn, params={"like_search": f"%{search}%"})
+
     if df.empty:
         st.info("No results")
     else:
@@ -40,10 +41,18 @@ if st.button("Query") or search:
         df["konga_price_ngn"] = df["konga_price"].fillna(0)/100
         df["diff_ngn"] = df["konga_price_ngn"] - df["jumia_price_ngn"]
         st.dataframe(df[["product_id","normalized_name","jumia_price_ngn","konga_price_ngn","diff_ngn"]])
+
         # simple historical chart for first product
         pid = df.iloc[0]["product_id"]
-        q2 = text("SELECT date_id, price_cents, r.retailer_code FROM price_tracker.fact_prices f JOIN price_tracker.dim_retailer r ON r.retailer_id = f.retailer_id WHERE f.product_id = :pid ORDER BY date_id")
-        hist = pd.read_sql(q2, conn, params={"pid":pid})
+        q2 = text("""SELECT date_id, price_cents, r.retailer_code
+        FROM price_tracker.fact_prices f
+        JOIN price_tracker.dim_retailer r ON r.retailer_id = f.retailer_id
+        WHERE f.product_id = :pid
+        ORDER BY date_id""")
+
+        # ✅ FIX: use engine instead of closed conn
+        hist = pd.read_sql(q2, engine, params={"pid": pid})
+
         if not hist.empty:
             hist["price_ngn"] = hist["price_cents"]/100
             fig = px.line(hist, x="date_id", y="price_ngn", color="retailer_code", title="Historical prices")

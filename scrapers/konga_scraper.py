@@ -1,5 +1,5 @@
 """
-Konga Scraper (Improved)
+Konga Scraper (Fixed)
 Scrapes product title, price, image, and link from Konga search results.
 """
 
@@ -18,7 +18,6 @@ def clean_price(price_text: str):
     if not price_text:
         return None
     try:
-        # Remove currency symbols, commas, and spaces
         cleaned = re.sub(r"[^\d]", "", price_text)
         return int(cleaned) if cleaned else None
     except ValueError:
@@ -37,21 +36,37 @@ def scrape_konga(url: str, pages: int = 1):
             logging.info(f"Loading page: {page_url}")
             page.goto(page_url, timeout=60000)
 
-            # Wait until product cards appear
+            # Wait for product card selector to appear
             try:
-                page.wait_for_selector("a[data-testid='product-card']", timeout=20000)
+                page.wait_for_selector("a.shared_cardContainer___bwem", timeout=20000)
             except Exception:
                 logging.warning(f"No products found on page {i}.")
                 continue
 
-            cards = page.query_selector_all("a[data-testid='product-card']")
+            cards = page.query_selector_all("a.shared_cardContainer___bwem")
             logging.info(f"Found {len(cards)} product cards on page {i}")
 
             for card in cards:
                 try:
-                    title = card.query_selector_eval("h3", "el => el.textContent") if card.query_selector("h3") else None
-                    price_raw = card.query_selector_eval("span[class*='price']", "el => el.textContent") if card.query_selector("span[class*='price']") else None
-                    image = card.query_selector_eval("img", "el => el.src") if card.query_selector("img") else None
+                    # Title
+                    title = card.eval_on_selector(
+                        "h3.RecommendationsCard_recCardProductName___xN6_",
+                        "el => el.textContent"
+                    ) if card.query_selector("h3.RecommendationsCard_recCardProductName___xN6_") else None
+
+                    # Price
+                    price_raw = card.eval_on_selector(
+                        "span.shared_price__gnso_",
+                        "el => el.textContent"
+                    ) if card.query_selector("span.shared_price__gnso_") else None
+
+                    # Image
+                    image = card.eval_on_selector(
+                        "img",
+                        "el => el.src"
+                    ) if card.query_selector("img") else None
+
+                    # Product link
                     link = card.get_attribute("href")
 
                     price_clean = clean_price(price_raw)
@@ -60,10 +75,11 @@ def scrape_konga(url: str, pages: int = 1):
                         results.append({
                             "title": title.strip(),
                             "price_raw": price_raw.strip() if price_raw else None,
-                            "price": price_clean,  # integer NGN value
+                            "price": price_clean,
                             "image": image,
-                            "link": f"https://www.konga.com{link}" if link and link.startswith("/") else link
+                            "link": link  # already full URL
                         })
+
                 except Exception as e:
                     logging.warning(f"Failed to parse product card: {e}")
                     continue

@@ -5,7 +5,7 @@ playwright>=1.35.0
 plotly
 psycopg2-binary
 python-dotenv
-python-graphviz
+graphviz
 python-slugify
 rapidfuzz
 requests

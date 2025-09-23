@@ -1,12 +1,5 @@
 # etl/transform.py
-"""
-Usage:
-  .\.venv\Scripts\Activate.ps1
-  python etl\transform.py --input data\jumia_raw_2025....json data\spar_raw_...
-This script reads raw JSON files, normalizes product names, tries to map products between retailers, and writes a single CSV for load.py
-"""
-
-import json, argparse, re, logging
+import json, argparse, re, logging, glob
 from pathlib import Path
 from rapidfuzz import fuzz
 import pandas as pd
@@ -16,49 +9,60 @@ from slugify import slugify
 logging.basicConfig(level=logging.INFO)
 
 def normalize_name(s):
-    if not s: return ""
+    if not s:
+        return ""
     s = s.lower()
     s = re.sub(r"[^a-z0-9\s]", " ", s)
     s = re.sub(r"\s+", " ", s)
-    s = s.strip()
-    return s
+    return s.strip()
 
 def load_jsons(paths):
     rows = []
     for p in paths:
-        r = json.load(open(p, encoding="utf-8"))
-        rows.extend(r)
+        try:
+            with open(p, encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception as e:
+            logging.error(f"Failed to load {p}: {e}")
+            continue
+
+        # derive source from filename
+        fname = Path(p).name.lower()
+        source = "konga" if "konga" in fname else "jumia" if "jumia" in fname else "unknown"
+
+        for row in data:
+            row["source"] = source
+            # add scraped_at if missing
+            row.setdefault("scraped_at", datetime.utcnow().isoformat())
+            rows.append(row)
+
     return pd.DataFrame(rows)
 
-def map_between(df_a, df_b, threshold=85):
-    # simple best-match mapping: for each product in A find best match in B
-    matches = []
-    for i, row in df_a.iterrows():
-        best = None
-        best_score = 0
-        for j, r2 in df_b.iterrows():
-            score = fuzz.token_set_ratio(row["normalized_name"], r2["normalized_name"])
-            if score > best_score:
-                best_score = score
-                best = r2
-        if best_score >= threshold:
-            matches.append((i, best["url"], best_score))
-    return matches
-
 def main(files, out_csv="data/etl_ready.csv"):
-    df = load_jsons(files)
+    # Expand any wildcards manually so they work on Windows too
+    expanded_files = []
+    for f in files:
+        expanded_files.extend(glob.glob(f))
+    if not expanded_files:
+        logging.error("No files matched the given patterns.")
+        return
+
+    df = load_jsons(expanded_files)
+    if df.empty:
+        logging.warning("No rows found in input files.")
+        return
+
     df["normalized_name"] = df["title"].fillna("").apply(normalize_name)
-    # dedupe by url
+    df["price_cents"] = df["price"].fillna(0).apply(lambda x: int(float(x) * 100))
     df = df.drop_duplicates(subset=["url"])
-    # create product canonical id candidate by normalized_name slug
     df["canonical_key"] = df["normalized_name"].apply(lambda s: slugify(s)[:200])
-    # simple export — load step will upsert dims and insert facts
     df["scrape_date"] = pd.to_datetime(df["scraped_at"]).dt.date
     df.to_csv(out_csv, index=False)
-    print("WROTE", out_csv)
+    print("✅ WROTE", out_csv)
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("files", nargs="+")
+    parser.add_argument("files", nargs="+", help="JSON files or wildcards (e.g. data/jumia_raw_*.json)")
     args = parser.parse_args()
     main(args.files)
+    print("TRANSFORM COMPLETE")
